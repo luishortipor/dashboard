@@ -2440,9 +2440,8 @@ function adjustColor(color, percent) {
         // Ajuste a 2pl/m²: não há dados semanais ajustados, por isso as h/ha/sem reais da Cultura são
         // multiplicadas por um fator = (média das horas ajustadas a 2pl/m² das culturas do tipo) /
         // (média das h/ha/sem reais da Cultura nas semanas a que se aplica).
-        // O ajuste aplica-se às semanas com culturas desse tipo ativas e, se não houver, às semanas até
-        // 30 semanas depois do fim de uma cultura (usa os valores dessa cultura). Se nas 30 semanas
-        // anteriores não houver culturas, a semana fica sem valores.
+        // O ajuste aplica-se apenas às semanas com culturas desse tipo ativas (entre Início e Fim);
+        // nas restantes a semana fica sem valores.
         const c2Items = hhaCultura2pl ? getCultura2plItems(true).filter(i => i.tipo === hhaCultura2pl) : null;
         const meanOf = arr => arr.reduce((a, b) => a + b, 0) / arr.length;
         const c2Build = (farm, yr) => {
@@ -2467,7 +2466,7 @@ function adjustColor(color, percent) {
             const realNonNull = real.filter(v => v !== null);
             if (!realNonNull.length) return null;
             const realAvg = meanOf(realNonNull);
-            if (!(realAvg > 0)) nos = null; // ou return null
+            if (!(realAvg > 0)) return null;
             return { real, factor: meanOf(farmItems.map(i => i.total)) / realAvg };
         };
         const scaleVals = (vals, f) => (f === null) ? vals : vals.map(v => (v === null || v === undefined) ? null : v * f);
@@ -2510,7 +2509,7 @@ function adjustColor(color, percent) {
                 const cultVals = scaleVals(cultReal, factor);
                 const foraVals = buildValues(foraData, farm);
                 const embalVals = buildValues(embalData, farm);
-                recordLookup(farm, undefined, cultReal, foraVals, embalVals, factor, c2 ? c2.borrowed : null);
+                recordLookup(farm, undefined, cultReal, foraVals, embalVals, factor, null);
 
                 if (useBar) {
                     const cultHasData = cultVals.some(v => v !== null && v !== undefined);
@@ -2593,7 +2592,7 @@ function adjustColor(color, percent) {
                     const cultVals = scaleVals(cultReal, factor);
                     const foraVals = buildValues(foraData, farm, yr);
                     const embalVals = buildValues(embalData, farm, yr);
-                    recordLookup(farm, yr, cultReal, foraVals, embalVals, factor, c2 ? c2.borrowed : null);
+                    recordLookup(farm, yr, cultReal, foraVals, embalVals, factor, null);
 
                     const shift = colorShifts[idx % colorShifts.length];
                     const yearColor = adjustColor(baseColor, shift);
@@ -3061,20 +3060,21 @@ function adjustColor(color, percent) {
         // os valores semanais de uma quinta (opcionalmente de um ano) de acordo
         // com o modo ativo (cultura / fora / total), para calcular a média do gráfico de barras.
         function getHhaValsForBar(farm, yr) {
-            // Cultura (Grande/Mini 2pl/m²): média sobre as culturas da quinta desse tipo, igual ao valor do card
-            if (hhaCultura2pl) return getCultura2plVals(farm, yr, undefined, hhaCultura2pl);
+            // Com o ajuste a 2pl/m² ativo, usa os mesmos valores semanais (já ajustados) do gráfico de linhas,
+            // para que as barras apareçam sempre que há valores nas linhas.
             const bucket = (yr !== undefined)
                 ? (lineChartHhaLookup[farm] && lineChartHhaLookup[farm][yr])
                 : lineChartHhaLookup[farm];
             if (!bucket) return [];
             const vals = [];
+            const mode = hhaCultura2pl ? 'cultura' : hhaViewMode;
             Object.keys(bucket).forEach(wk => {
                 const entry = bucket[wk];
                 if (!entry) return;
                 let v;
-                if (hhaViewMode === 'cultura') v = entry.cultura;
-                else if (hhaViewMode === 'fora') v = entry.fora;
-                else if (hhaViewMode === 'embalamento') v = entry.embalamento;
+                if (mode === 'cultura') v = entry.cultura;
+                else if (mode === 'fora') v = entry.fora;
+                else if (mode === 'embalamento') v = entry.embalamento;
                 else v = entry.total;
                 if (v !== null && v !== undefined) vals.push(v);
             });
@@ -3646,8 +3646,8 @@ const searchTerms = rawTextFilter.split(/[, \-/#]+/).filter(Boolean);
 
                 const startDateStr = item.Inicio || item.Início;
                 const { year, week } = getCultureWeekAndYear(startDateStr);
-                // ignorePeriod: usado no gráfico de linhas ajustado a 2pl/m², que pode recuar até 30 semanas
-                // e por isso precisa também de culturas plantadas antes do período selecionado
+                // ignorePeriod: usado no gráfico de linhas ajustado a 2pl/m², que precisa também de
+                // culturas plantadas antes do período selecionado mas ainda ativas nele
                 if (!ignorePeriod) {
                     if (!selectedYears.includes(year)) return false;
                     if (!inPeriodCulture(item)) return false;
