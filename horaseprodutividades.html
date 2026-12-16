@@ -903,6 +903,42 @@
             }
         }
 
+        /* Culturas – ecrãs grandes: checkboxes do gráfico à esquerda das médias,
+           "Agrupar por quinta" primeiro e "Separar por ano" à sua direita */
+        @media (min-width: 1024px) {
+            .chart-header-controls.culture-chart-controls {
+                flex-direction: row;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 16px;
+            }
+            .culture-chart-controls > .hha-bar-toggle {
+                order: 1;
+                white-space: nowrap;
+            }
+            .culture-chart-controls > .summary-pills-container {
+                order: 2;
+                flex-wrap: nowrap;
+            }
+        }
+
+        /* Culturas – ecrãs pequenos: Mín. kg/m² e Máx. semanas ficam numa linha
+           por baixo das checkboxes Finalizadas / Em curso */
+        @media (max-width: 767.98px) {
+            .culture-filters .chart-check-row {
+                flex: 1 1 100%;
+                min-width: 0;
+                flex-wrap: wrap;
+                justify-content: flex-start;
+                row-gap: 6px;
+            }
+            .culture-filters .chart-check-row .culture-sep {
+                flex-basis: 100%;
+                height: 0;
+                overflow: hidden;
+            }
+        }
+
         .chart-container {
             position: relative;
             flex: 1;
@@ -1193,7 +1229,7 @@
                         <div class="chart-title" id="culture-hha-title">Horas/ha/semana (2pl/m²) <span class="title-size-tag">(Tomate Grande+Mini)</span></div>
                         <div class="chart-subtitle" style="margin-bottom: 0;">Horas gastas em plantas, colheita, outros e limp/prep<br>(ajustado a 2 pl/m²)</div>
                     </div>
-                    <div class="chart-header-controls">
+                    <div class="chart-header-controls culture-chart-controls">
                         <!-- Resumo das Médias Horas/Semana (Posicionado na direita) -->
                         <div id="culture-summary-container" class="summary-pills-container" style="justify-content: flex-end;"></div>
                         <label class="hha-bar-toggle">
@@ -1217,7 +1253,7 @@
                         <div class="chart-title" id="culture-hton-title">Horas/tonelada <span class="title-size-tag">(Tomate Grande+Mini)</span></div>
                         <div class="chart-subtitle">Horas trabalhadas por tonelada produzida</div>
                     </div>
-                    <div class="chart-header-controls">
+                    <div class="chart-header-controls culture-chart-controls">
                         <!-- Resumo das Médias Horas/Tonelada (Posicionado na direita) -->
                         <div id="culture-hton-summary-container" class="summary-pills-container" style="justify-content: flex-end;"></div>
                         <label class="hha-bar-toggle">
