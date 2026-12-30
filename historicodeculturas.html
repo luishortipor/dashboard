@@ -1701,10 +1701,10 @@ function renderBarChart(canvasId, labels, dataVals, colors, lowerIsBetter = fals
                         const currentItem = items ? items[idx] : null;
 
                         if (currentItem) {
+                            tooltipLines.push(...outrosValoresLines(currentItem, canvasId));
                             const dataInicio = currentItem.inicio;
                             if (dataInicio) tooltipLines.push(` Início: ${dataInicio}`);
                             tooltipLines.push(` Fim: ${(currentItem.fim && String(currentItem.fim).trim() !== '') ? currentItem.fim : 'Em curso'}`);
-                            tooltipLines.push(...outrosValoresLines(currentItem, canvasId));
                         } else if (Array.isArray(inicioVals) && inicioVals[idx]) {
                             tooltipLines.push(` Início: ${inicioVals[idx]}`);
                         }
