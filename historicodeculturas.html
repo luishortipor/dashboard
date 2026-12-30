@@ -1571,7 +1571,35 @@ function fmtKgTooltip(v) {
     return (v === null || v === undefined || String(v).trim() === '' || isNaN(n)) ? v : n.toFixed(2).replace('.', ',');
 }
 
-function renderBarChart(canvasId, labels, dataVals, colors, lowerIsBetter = false, weeksVals = null, inicioVals = null, xTickFontSize = 12, yearsArr = null, metaVals = null) {
+// Tooltip por cultura: os valores dos outros 3 gráficos (omite o do próprio gráfico)
+function outrosValoresLines(d, canvasId) {
+    const hhaKey = getHhaKey();
+    const metricas = [
+        { id: 'chartC1', key: 'kg_m2_sem', unit: 'kg/m²/sem', fmt: v => fmtKgTooltip(+v.toFixed(2)) },
+        { id: 'chartC2', key: 'kg_h', unit: 'kg/h', fmt: v => fmtPT(+v.toFixed(2)) },
+        { id: 'chartC3', key: hhaKey, unit: hhaKey === 'h_ha_sem' ? 'h/ha/sem' : 'h/ha/sem (2pl/m²)', fmt: v => fmtPT(Math.round(v)) },
+        { id: 'chartC4', key: 'kg_m2_totais', unit: 'kg/m²', fmt: v => fmtKgTooltip(v) }
+    ];
+    return metricas.filter(m => m.id !== canvasId).map(m => {
+        const v = d[m.key];
+        const texto = (typeof v === 'number' && v > 0) ? m.fmt(v) : '—';
+        return ` ${texto} ${m.unit}`;
+    });
+}
+
+// Tooltip das vistas agregadas: o valor que os outros 3 gráficos mostram para a mesma quinta/ano
+function outrosGraficosLines(canvasId, label, farm) {
+    return ['chartC1', 'chartC2', 'chartC3', 'chartC4'].filter(id => id !== canvasId).map(id => {
+        const chart = chartInstances[id];
+        const v = (chart && chart.$valor) ? chart.$valor(label, farm) : 0;
+        const unit = id === 'chartC1' ? 'kg/m²/sem' : id === 'chartC2' ? 'kg/h'
+            : id === 'chartC4' ? 'kg/m²' : (getHhaKey() === 'h_ha_sem' ? 'h/ha/sem' : 'h/ha/sem (2pl/m²)');
+        const texto = v > 0 ? (unit.startsWith('kg/m²') ? fmtKgTooltip(v) : fmtPT(v)) : '—';
+        return ` ${texto} ${unit}`;
+    });
+}
+
+function renderBarChart(canvasId, labels, dataVals, colors, lowerIsBetter = false, weeksVals = null, inicioVals = null, xTickFontSize = 12, yearsArr = null, metaVals = null, items = null) {
     if(chartInstances[canvasId]) chartInstances[canvasId].destroy();
 
     let fullUnit = '';
@@ -1661,31 +1689,22 @@ function renderBarChart(canvasId, labels, dataVals, colors, lowerIsBetter = fals
 
                     // Barras agregadas: ano(s), nº de culturas e nº médio de semanas que entram no cálculo
                     if (metaVals && metaVals[context.dataIndex]) {
-                        return [mainText, ...aggMetaLines(metaVals[context.dataIndex])];
+                        const outros = canvasId.startsWith('chartC') ? outrosGraficosLines(canvasId, context.chart.data.labels[context.dataIndex]) : [];
+                        return [mainText, ...outros, ...aggMetaLines(metaVals[context.dataIndex])];
                     }
                     
                     if (isCulturasTab) {
                         const idx = context.dataIndex;
-                        const currentLabel = context.label;
                         let tooltipLines = [mainText];
 
-                        let currentItem = null;
-                        if (window.lastFilteredData && Array.isArray(window.lastFilteredData)) {
-                            currentItem = window.lastFilteredData.find(d => {
-                                const farmAbbr = farmAbbreviations[d.quinta] || d.quinta || '';
-                                const yearNum = d.ano ? Math.floor(d.ano) : '';
-                                const yearShort = yearNum ? String(yearNum).slice(-2) : '';
-                                const yearPart = yearShort ? ` (${yearShort})` : '';
-                                const nameLabel = farmAbbr ? `${farmAbbr}-${d.cultura}${yearPart}` : `${d.cultura}${yearPart}`;
-                                return nameLabel === currentLabel;
-                            });
-                        }
+                        // A própria cultura da barra (evita trocas entre culturas com o mesmo nome)
+                        const currentItem = items ? items[idx] : null;
 
                         if (currentItem) {
                             const dataInicio = currentItem.inicio;
                             if (dataInicio) tooltipLines.push(` Início: ${dataInicio}`);
                             tooltipLines.push(` Fim: ${(currentItem.fim && String(currentItem.fim).trim() !== '') ? currentItem.fim : 'Em curso'}`);
-                            if (currentItem.kg_m2_totais !== undefined) tooltipLines.push(` Total: ${fmtKgTooltip(currentItem.kg_m2_totais)} kg/m²`);
+                            tooltipLines.push(...outrosValoresLines(currentItem, canvasId));
                         } else if (Array.isArray(inicioVals) && inicioVals[idx]) {
                             tooltipLines.push(` Início: ${inicioVals[idx]}`);
                         }
@@ -1801,6 +1820,11 @@ function renderBarChart(canvasId, labels, dataVals, colors, lowerIsBetter = fals
             }
         }
     });
+
+    chartInstances[canvasId].$valor = (label) => {
+        const i = labels.indexOf(label);
+        return i >= 0 ? dataVals[i] : 0;
+    };
 }
 
 // Mantém os filtros (Mín. kg/m² / Máx. semanas) iguais em todas as abas
@@ -2079,9 +2103,9 @@ function renderGroupedBarChart(canvasId, labels, farmSeries, lowerIsBetter = fal
                             let value = context.raw || 0;
                             value = fullUnit.includes('kg/m²') ? fmtKgTooltip(value) : fmtPT(value);
                             const f = farmAt(context.datasetIndex, context.dataIndex);
-                            const farmName = f >= 0 ? (farmAbbreviations[farmSeries[f].farm] || farmSeries[f].farm) : '';
                             const meta = (f >= 0 && farmSeries[f].meta) ? farmSeries[f].meta[context.dataIndex] : null;
-                            return [` ${farmName}: ${value}${fullUnit}`, ...aggMetaLines(meta)];
+                            const outros = f >= 0 ? outrosGraficosLines(canvasId, context.chart.data.labels[context.dataIndex], farmSeries[f].farm) : [];
+                            return [` ${value}${fullUnit}`, ...outros, ...aggMetaLines(meta)];
                         }
                     }
                 },
@@ -2107,9 +2131,13 @@ function renderGroupedBarChart(canvasId, labels, farmSeries, lowerIsBetter = fal
             }
         }
     });
+
+    chartInstances[canvasId].$valor = (label, farm) => {
+        const serie = farmSeries.find(x => x.farm === farm);
+        const i = labels.indexOf(label);
+        return (serie && i >= 0) ? serie.vals[i] : 0;
+    };
 }
-
-
 
 //////////////ABA QUINTAS/ANOS/CULTURAS///////////////
 
@@ -2216,7 +2244,8 @@ function updateTabCulturas(data) {
                 farm: d.quinta,
                 ano: yearNum || 0,
                 semanas: semanasCalculadas,
-                inicio: dataInicioStr || ''
+                inicio: dataInicioStr || '',
+                item: d
             });
         });
 
@@ -2240,22 +2269,22 @@ function updateTabCulturas(data) {
 
     // 1. kg/m²/sem
     const c1 = getCulturasList('kg_m2_sem', false);
-    renderBarChart('chartC1', c1.map(d => d.nameLabel), c1.map(d => d.avg), c1.map(d => colors[d.farm] || '#4a7c36'), false, c1.map(d => d.semanas), c1.map(d => d.inicio), fontSizeX, isSepAnos ? c1.map(d => d.ano) : null);
+    renderBarChart('chartC1', c1.map(d => d.nameLabel), c1.map(d => d.avg), c1.map(d => colors[d.farm] || '#4a7c36'), false, c1.map(d => d.semanas), c1.map(d => d.inicio), fontSizeX, isSepAnos ? c1.map(d => d.ano) : null, null, c1.map(d => d.item));
 
     // 2. kg/h de trabalho
     const c2 = getCulturasList('kg_h', false);
-    renderBarChart('chartC2', c2.map(d => d.nameLabel), c2.map(d => d.avg), c2.map(d => colors[d.farm] || '#4a7c36'), false, c2.map(d => d.semanas), c2.map(d => d.inicio), fontSizeX, isSepAnos ? c2.map(d => d.ano) : null);
+    renderBarChart('chartC2', c2.map(d => d.nameLabel), c2.map(d => d.avg), c2.map(d => colors[d.farm] || '#4a7c36'), false, c2.map(d => d.semanas), c2.map(d => d.inicio), fontSizeX, isSepAnos ? c2.map(d => d.ano) : null, null, c2.map(d => d.item));
 
     // 3. h/ha/sem: Filtra culturas com kg/m² totais >= minKgM2
     const c3 = getCulturasList(getHhaKey(), true, true, (d, sem) => (d.kg_m2_totais || 0) >= minKgM2);
-    renderBarChart('chartC3', c3.map(d => d.nameLabel), c3.map(d => d.avg), c3.map(d => colors[d.farm] || '#4a7c36'), true, c3.map(d => d.semanas), c3.map(d => d.inicio), fontSizeX, isSepAnos ? c3.map(d => d.ano) : null);
+    renderBarChart('chartC3', c3.map(d => d.nameLabel), c3.map(d => d.avg), c3.map(d => colors[d.farm] || '#4a7c36'), true, c3.map(d => d.semanas), c3.map(d => d.inicio), fontSizeX, isSepAnos ? c3.map(d => d.ano) : null, null, c3.map(d => d.item));
 
     // 4. kg/m²/cultura: Filtra culturas com semanas_duracao <= maxSemanas
     const c4 = getCulturasList('kg_m2_totais', false, false, (d, sem) => {
         if (maxSemanasVal === null) return true;
         return sem <= maxSemanasVal;
     });
-    renderBarChart('chartC4', c4.map(d => d.nameLabel), c4.map(d => d.avg), c4.map(d => colors[d.farm] || '#4a7c36'), false, c4.map(d => d.semanas), c4.map(d => d.inicio), fontSizeX, isSepAnos ? c4.map(d => d.ano) : null);
+    renderBarChart('chartC4', c4.map(d => d.nameLabel), c4.map(d => d.avg), c4.map(d => colors[d.farm] || '#4a7c36'), false, c4.map(d => d.semanas), c4.map(d => d.inicio), fontSizeX, isSepAnos ? c4.map(d => d.ano) : null, null, c4.map(d => d.item));
 }
 
 //////////////GRÁFICO DOS KG/M2/ANO///////////////
